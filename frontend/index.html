@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Moja Komora</title>
+
+<style>
+body {
+    font-family: Arial;
+    background: #f2f2f2;
+    display: flex;
+    justify-content: center;
+    padding-top: 30px;
+}
+
+.phone {
+    width: 360px;
+    height: 640px;
+    background: white;
+    border-radius: 30px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+}
+
+.header {
+    background: #2c3e50;
+    color: white;
+    padding: 15px;
+    text-align: center;
+}
+
+.content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 15px;
+}
+
+.nav {
+    display: flex;
+    border-top: 1px solid #ddd;
+}
+
+.nav button {
+    flex: 1;
+    padding: 10px;
+    border: none;
+    background: #ecf0f1;
+}
+
+.card {
+    background: #cceafc;
+    padding: 12px;
+    margin-bottom: 12px;
+    border-radius: 14px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+}
+
+.clickable-card {
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.clickable-card:hover {
+    transform: scale(1.02);
+    background: #f5af64;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+}
+
+.hidden {
+    display: none;
+}
+
+input {
+    width: 100%;
+    padding: 10px;
+    margin-bottom: 8px;
+    box-sizing: border-box;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    outline: none;
+    font-size: 14px;
+}
+
+button.main {
+    width: 100%;
+    padding: 10px;
+    background: #3498db;
+    color: white;
+    border: none;
+    border-radius: 8px;
+}
+
+.progress-container {
+    background: #ecf0f1;
+    border-radius: 10px;
+    height: 12px;
+    width: 100%;
+    margin-top: 6px;
+    overflow: hidden;
+}
+
+.progress-bar {
+    height: 100%;
+    background: #2ecc71;
+    width: 0%;
+    transition: width 0.4s ease;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="phone">
+
+<div class="header" style="position:relative;">
+    Moja Komora
+
+    <div id="notifBell" style="
+        position:absolute;
+        right:12px;
+        top:10px;
+        cursor:pointer;
+        font-size:18px;
+    ">
+        🔔 <span id="notifCount" style="
+            background:red;
+            color:white;
+            border-radius:50%;
+            padding:2px 6px;
+            font-size:12px;
+        ">0</span>
+    </div>
+</div>
+
+<div class="content">
+
+<!-- LOGIN -->
+<div id="loginScreen" class="login-wrapper">
+
+    <!-- GRB -->
+    <div class="login-logo">
+        <img src="assets/grb.png" alt="Grb" class="grb-img">
+    </div>
+
+    <!-- LOGIN CARD -->
+    <div class="login-card">
+
+        <input id="username" placeholder="Korisničko ime">
+        <input id="password" type="password" placeholder="Lozinka">
+
+        <button class="main login-btn" onclick="login()">PRIJAVA</button>
+
+    </div>
+
+</div>
+
+<!-- DASHBOARD -->
+<div id="homeScreen" class="hidden">
+    <h3></h3>
+    <div class="card" id="dashboard"></div>
+</div>
+
+<!-- EDUKACIJE -->
+<div id="eduScreen" class="hidden">
+    <h3>Edukacije</h3>
+    <div id="eduList"></div>
+</div>
+
+<!-- DETAIL -->
+<div id="detailScreen" class="hidden">
+    <button onclick="showScreen('eduScreen')">⬅ Back</button>
+    <div id="detailContent"></div>
+</div>
+
+<!-- CALENDAR -->
+<div id="calendarScreen" class="hidden">
+
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+        <button onclick="changeMonth(-1)">⬅</button>
+        <h3 id="calendarTitle"></h3>
+        <button onclick="changeMonth(1)">➡</button>
+    </div>
+
+    <div id="calendarGrid"></div>
+    <div id="calendarList"></div>
+
+</div>
+
+<!-- MY EDUCATIONS -->
+<div id="myEduScreen" class="hidden">
+    <h3>Završene edukacije</h3>
+    <div id="myEduList"></div>
+</div>
+
+</div>
+
+<!-- NAV -->
+<div class="nav hidden" id="navBar">
+    <button onclick="showScreen('homeScreen')">🏠 Početna</button>
+    <button onclick="showScreen('eduScreen')">🧑‍🏫 Edukacije</button>
+    <button onclick="showScreen('calendarScreen'); loadCalendar()">📅 Kalendar</button>
+    <button onclick="showScreen('myEduScreen'); loadMyEducations()">🏅 Sertifikati</button>
+    <button onclick="logout()">⏻ Odjava</button>
+</div>
+
+</div>
+
+<script>
+let notifications = [];
+let educationsCache = [];
+let token = "";
+let today = new Date();
+let currentMonth = today.getMonth();
+let currentYear = today.getFullYear();
+
+/* SCREEN SWITCH (FIXED) */
+function showScreen(screen) {
+
+    document.getElementById("loginScreen").classList.add("hidden");
+    document.getElementById("homeScreen").classList.add("hidden");
+    document.getElementById("eduScreen").classList.add("hidden");
+    document.getElementById("detailScreen").classList.add("hidden");
+    document.getElementById("calendarScreen").classList.add("hidden");
+    document.getElementById("myEduScreen").classList.add("hidden"); // FIX
+
+    document.getElementById(screen).classList.remove("hidden");
+}
+
+/* LOGIN */
+function login() {
+
+    fetch("http://127.0.0.1:8000/api/token/", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+            username: document.getElementById("username").value,
+            password: document.getElementById("password").value
+        })
+    })
+    .then(res => res.json())
+    .then(data => {
+
+        token = data.access;
+
+        document.getElementById("navBar").classList.remove("hidden");
+
+        showScreen("homeScreen");
+
+        loadDashboard();
+        loadEducations();
+    });
+}
+
+/* DASHBOARD */
+function loadDashboard() {
+
+    fetch("http://127.0.0.1:8000/api/dashboard/", {
+        headers: {"Authorization": "Bearer " + token}
+    })
+    .then(res => res.json())
+    .then(data => {
+
+        // 🎯 MAPIRANJE STATUSA (ENG → SRB)
+        let statusText = "⚪ Nepoznato";
+        let statusColor = "#95a5a6";
+
+        if (data.license_status === "valid") {
+            statusText = "🟢 Licenca aktivna";
+            statusColor = "#2ecc71";
+        }
+
+        if (data.license_status === "expiring") {
+            statusText = "🟠 Licenca ističe uskoro";
+            statusColor = "#f1c40f";
+        }
+
+        if (data.license_status === "expired") {
+            statusText = "🔴 Licenca istekla";
+            statusColor = "#e74c3c";
+        }
+
+        // 📊 PROGRES BODOVA
+        let progress = 0;
+        if (data.required_points_per_year > 0) {
+            progress = (data.yearly_points / data.required_points_per_year) * 100;
+        }
+
+        progress = Math.min(100, Math.round(progress));
+
+        document.getElementById("dashboard").innerHTML = `
+            
+            <div class="card" style="
+                text-align:center;
+                background: linear-gradient(135deg, #2c3e50, #34495e);
+                color:white;
+                position:relative;
+                overflow:hidden;
+            ">
+
+                <!-- dekoracija krug -->
+                <div style="
+                    position:absolute;
+                    top:-20px;
+                    right:-20px;
+                    width:80px;
+                    height:80px;
+                    background:rgba(255,255,255,0.1);
+                    border-radius:50%;
+                "></div>
+
+                <div style="
+                    width:60px;
+                    height:60px;
+                    margin:0 auto 10px auto;
+                    background:rgba(255,255,255,0.15);
+                    border-radius:50%;
+                    display:flex;
+                    align-items:center;
+                    justify-content:center;
+                    font-size:26px;
+                ">
+                    👤
+                </div>
+
+                <h3 style="margin:0;">${data.user}</h3>
+
+                <small style="
+                    opacity:0.8;
+                    display:block;
+                    margin-top:4px;
+                ">
+                    Magistar farmacije
+                </small>
+
+                <div style="
+                    margin-top:8px;
+                    font-size:12px;
+                    opacity:0.7;
+                ">
+                </div>
+
+            </div>
+
+            <div class="card" style="
+                border-left: 6px solid ${statusColor};
+            ">
+                <h4>📄 Licenca</h4>
+
+                <p><b>Broj licence:</b> ${data.license_number || "N/A"}</p>
+
+                <p style="color:${statusColor}; font-weight:bold;">
+                    ${statusText}
+                </p>
+
+                <p>Ističe: ${data.license_expiry_date}</p>
+            </div>
+
+            <div class="card">
+                <h4>📊 Edukacijski bodovi</h4>
+
+                <p><b>Akumulirano:</b> ${data.total_points} bodova</p>
+                <p><b>Godišnje:</b> ${data.yearly_points} / ${data.required_points_per_year}</p>
+
+                <!-- PROGRESS BAR -->
+                <div style="
+                    background:#ecf0f1;
+                    border-radius:10px;
+                    overflow:hidden;
+                    height:14px;
+                    margin-top:8px;
+                ">
+                    <div style="
+                        width:${progress}%;
+                        background:#2ecc71;
+                        height:100%;
+                    "></div>
+                </div>
+
+                <p style="margin-top:5px;">
+                    ${progress}%
+                </p>
+            </div>
+
+            <div class="card">
+                <h4>📌 Status bodova</h4>
+
+                <p>
+                    ${
+                        data.yearly_points >= data.required_points_per_year
+                        ? "✔ Dovoljno bodova za obnovu"
+                        : data.yearly_points >= 8
+                            ? "⚠ Moguća obnova (minimalni uslov 8 bodova)"
+                            : "❌ Nedovoljno bodova"
+                    }
+                </p>
+
+                ${
+                    data.yearly_points < data.required_points_per_year
+                    ? `<p style="color:#e74c3c;">
+                        Nedostaje ${data.required_points_per_year - data.yearly_points} bodova
+                    </p>`
+                    : ""
+                }
+
+            </div>
+
+        `;
+
+        generateNotifications(data);
+    });
+}
+
+function generateNotifications(data) {
+
+    notifications = [];
+
+    // 1. LICENCA ALERT (90 dana)
+    if (data.license_expiry_date) {
+
+        let expiry = new Date(data.license_expiry_date);
+        let now = new Date();
+
+        let diff = (expiry - now) / (1000 * 60 * 60 * 24);
+
+        if (diff <= 90 && diff > 0) {
+            notifications.push({
+                type: "warning",
+                message: "⚠ Licenca ističe za " + Math.floor(diff) + " dana"
+            });
+        }
+    }
+
+    // 2. NOVA EDUKACIJA (DEMO LOGIKA)
+    // (za demo: uzmi zadnju edukaciju)
+    if (educationsCache.length > 0) {
+
+        let latest = educationsCache[educationsCache.length - 1];
+
+        notifications.push({
+            type: "info",
+            message: "📚 Novo predavanje: " + latest.title
+        });
+    }
+
+    updateNotificationUI();
+}
+
+
+function updateNotificationUI() {
+
+    document.getElementById("notifCount").innerText = notifications.length;
+
+    let bell = document.getElementById("notifBell");
+
+    bell.onclick = function () {
+
+        let html = "";
+
+        notifications.forEach(n => {
+            html += n.message + "\n\n";
+        });
+
+        alert(html); // za demo (kasnije može modal)
+    };
+}
+
+/* EDUKACIJE */
+function loadEducations() {
+
+    fetch("http://127.0.0.1:8000/api/educations/", {
+        headers: {"Authorization": "Bearer " + token}
+    })
+    .then(res => res.json())
+    .then(data => {
+
+        educationsCache = data;
+
+        let html = "";
+
+        data.forEach(e => {
+            html += `
+                <div class="card clickable-card"
+                onclick="showDetail(${e.id}, '${e.title}', '${e.date}', ${e.points}, \`${e.description}\`)">
+                    <b>${e.title}</b><br>
+                    ${e.date}<br>
+                    ${e.points} bodova
+                </div>
+            `;
+        });
+
+        document.getElementById("eduList").innerHTML = html;
+    });
+}
+
+/* DETAIL */
+function showDetail(id, title, date, points, description) {
+
+    document.getElementById("detailContent").innerHTML = `
+        <h3>${title}</h3>
+        <p>${date}</p>
+        <p>${points} bodova</p>
+        <p>${description}</p>
+        <button class="main" onclick="applyEdu(${id})">Prijava</button>
+    `;
+
+    showScreen("detailScreen");
+}
+
+/* APPLY */
+function applyEdu(id) {
+
+    fetch(`http://127.0.0.1:8000/api/educations/${id}/apply/`, {
+        method: "POST",
+        headers: {"Authorization": "Bearer " + token}
+    })
+    .then(res => res.json())
+    .then(data => {
+        alert(data.message);
+    });
+}
+
+/* MY EDUCATIONS */
+function loadMyEducations() {
+
+    fetch("http://127.0.0.1:8000/api/educations/my/", {
+        headers: {"Authorization": "Bearer " + token}
+    })
+    .then(res => res.json())
+    .then(data => {
+
+        let html = "";
+
+        data.forEach(e => {
+            html += `
+                <div class="card clickable-card">
+                    <b>${e.title}</b><br>
+                    ${e.date}<br>
+                    ${e.points} bodova
+                </div>
+            `;
+        });
+
+        document.getElementById("myEduList").innerHTML = html;
+    });
+}
+
+
+let selectedDate = null;
+
+/* CALENDAR */
+function loadCalendar() {
+
+    const grid = document.getElementById("calendarGrid");
+
+    const monthNames = [
+        "January","February","March","April","May","June",
+        "July","August","September","October","November","December"
+    ];
+
+    document.getElementById("calendarTitle").innerText =
+        monthNames[currentMonth] + " " + currentYear;
+
+    let datesMap = {};
+
+    educationsCache.forEach(e => {
+        if (!datesMap[e.date]) datesMap[e.date] = [];
+        datesMap[e.date].push(e);
+    });
+
+    let days = new Date(currentYear, currentMonth + 1, 0).getDate();
+
+    const today = new Date();
+    const todayFormatted = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+
+    let html = "";
+
+    // 📦 GRID WRAPPER (vizuelno ljepši kalendar)
+    html += `<div style="
+        display:flex;
+        flex-wrap:wrap;
+        gap:6px;
+        justify-content:center;
+        padding:8px 0;
+    ">`;
+
+    for (let i = 1; i <= days; i++) {
+
+        let day = `${currentYear}-${String(currentMonth+1).padStart(2,'0')}-${String(i).padStart(2,'0')}`;
+
+        let hasEdu = datesMap[day];
+        let isToday = day === todayFormatted;
+        let isSelected = day === selectedDate;
+
+        // 🎯 BORDER LOGIKA
+        let border = "1px solid #e0e0e0";
+        let shadow = "none";
+        let scale = "1";
+
+        if (hasEdu) {
+            border = "1px solid #2ecc71";
+        }
+
+        if (isToday) {
+            border = "2px solid #e74c3c";
+            shadow = "0 0 0 2px rgba(231,76,60,0.15)";
+        }
+
+        if (isSelected) {
+            border = "2px solid #3498db";
+            shadow = "0 0 0 3px rgba(52,152,219,0.2)";
+            scale = "1.05";
+        }
+
+        html += `
+            <button onclick="selectDate('${day}')"
+            style="
+                width:42px;
+                height:42px;
+                border-radius:10px;
+                border:${border};
+                background:${hasEdu ? '#eafff1' : '#ffffff'};
+                color:${hasEdu ? '#1e7d4f' : '#333'};
+                font-size:13px;
+                font-weight:${hasEdu ? '600' : '400'};
+                cursor:pointer;
+                transition:0.2s;
+                box-shadow:${shadow};
+                transform:scale(${scale});
+                display:flex;
+                align-items:center;
+                justify-content:center;
+            ">
+                ${i}
+            </button>
+        `;
+    }
+
+    html += `</div>`;
+
+    grid.innerHTML = html;
+}
+
+
+/* MONTH CHANGE */
+function changeMonth(step) {
+
+    currentMonth += step;
+
+    if (currentMonth > 11) {
+        currentMonth = 0;
+        currentYear++;
+    }
+
+    if (currentMonth < 0) {
+        currentMonth = 11;
+        currentYear--;
+    }
+
+    loadCalendar();
+}
+
+
+/* SELECT DATE */
+function selectDate(date) {
+
+    selectedDate = date;
+
+    loadCalendar();
+
+    const list = document.getElementById("calendarList");
+
+    const filtered = educationsCache.filter(e => e.date === date);
+
+    const d = new Date(date);
+    const day = d.getDate();
+
+    const monthNames = [
+        "January","February","March","April","May","June",
+        "July","August","September","October","November","December"
+    ];
+
+    const month = monthNames[d.getMonth()];
+
+    if (filtered.length === 0) {
+        list.innerHTML = `
+            <h4>${day} ${month}</h4>
+            <div class="card">
+                📭 Nema edukacija za ovaj dan
+            </div>
+        `;
+        return;
+    }
+
+    let html = `<h4>${day} ${month}</h4>`;
+
+    filtered.forEach(e => {
+        html += `
+            <div class="card clickable-card"
+                onclick="showDetail(${e.id}, '${e.title}', '${e.date}', ${e.points}, \`${e.description}\`)"
+                style="cursor:pointer;">
+                
+                <b>${e.title}</b><br>
+                ${e.points} bodova
+            </div>
+        `;
+    });
+
+    list.innerHTML = html;
+}
+
+/* LOGOUT */
+function logout() {
+    token = "";
+    showScreen("loginScreen");
+    document.getElementById("navBar").classList.add("hidden");
+}
+
+</script>
+
+</body>
+</html>
